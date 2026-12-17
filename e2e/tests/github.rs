@@ -322,7 +322,7 @@ impl Core {
         };
         c.call(
             "core.hello",
-            json!({ "protocol": "0.9", "client": { "name": "kumikit-github-e2e", "version": "0" } }),
+            json!({ "protocol": "0.25", "client": { "name": "kumikit-github-e2e", "version": "0" } }),
         );
         c
     }
@@ -337,6 +337,13 @@ impl Core {
     }
 
     fn call(&mut self, method: &str, params: Value) -> Value {
+        let m = self.request(method, params);
+        assert!(m.get("error").is_none(), "{method}: {}", m["error"]);
+        m["result"].clone()
+    }
+
+    /// Sends a request and returns the whole response, error or not.
+    fn request(&mut self, method: &str, params: Value) -> Value {
         self.next_id += 1;
         let id = self.next_id;
         let req = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
@@ -348,8 +355,7 @@ impl Core {
             if m["method"] == "events.event" {
                 self.events.push(m["params"].clone());
             } else if m["id"] == json!(id) {
-                assert!(m.get("error").is_none(), "{method}: {}", m["error"]);
-                return m["result"].clone();
+                return m;
             }
         }
     }
@@ -483,7 +489,7 @@ fn github_tools_approve_writes_handle_rate_limits_and_never_leak_token() {
     std::fs::write(
         agent_stage.join("plugin.toml"),
         format!(
-            "id = \"test.gh-agent\"\nname = \"GH agent\"\nversion = \"0.1.0\"\nkind = [\"provider\"]\napi = \"^0.2\"\n\
+            "id = \"test.gh-agent\"\nname = \"GH agent\"\nversion = \"0.1.0\"\nkind = [\"provider\"]\napi = \"^0.6\"\n\
              [permissions]\nspawn = [\"fake-acp-agent\"]\ntools = true\n\
              [contributes]\nproviders = [{{ id = \"agent\", name = \"Agent\", acp = {{ command = \"fake-acp-agent\", args = [\"replay\", \"{tpath}\"] }} }}]\n"
         ),
@@ -507,6 +513,7 @@ fn github_tools_approve_writes_handle_rate_limits_and_never_leak_token() {
 
     let deadline = Instant::now() + DEADLINE;
     let mut approvals = Vec::new();
+    let mut results = Vec::new();
     let mut final_text = String::new();
     loop {
         let e = core.event(&topic, deadline);
@@ -528,6 +535,9 @@ fn github_tools_approve_writes_handle_rate_limits_and_never_leak_token() {
                     json!({ "approval": aid, "decision": decision }),
                 );
             }
+            Some("tool.finished") => {
+                results.push((e["data"]["ok"].clone(), e["data"]["result"].clone()));
+            }
             Some("text.done") => {
                 final_text = e["data"]["text"].as_str().unwrap_or_default().to_owned();
             }
@@ -539,9 +549,28 @@ fn github_tools_approve_writes_handle_rate_limits_and_never_leak_token() {
         }
     }
 
-    assert_eq!(approvals.len(), 2, "{approvals:?}");
-    assert!(approvals[0].0.contains("create_pull_request"));
-    assert!(approvals[1].0.contains("create_issue_comment"));
+    // Only the tool gateway asks, once per write tool.
+    assert_eq!(
+        approvals,
+        [
+            (
+                "Run `kumikit_github__create_pull_request`".to_owned(),
+                "allow"
+            ),
+            (
+                "Run `kumikit_github__create_issue_comment`".to_owned(),
+                "deny"
+            ),
+        ]
+    );
+    // Structured results and the error flag survive `rpc.handle`'s JSON result.
+    assert_eq!(results.len(), 5, "{results:?}");
+    assert_eq!(results[0].0, true);
+    assert_eq!(results[0].1[0]["number"], 7);
+    assert_eq!(results[1].1["check_runs"][0]["conclusion"], "success");
+    assert_eq!(results[2].1["number"], 42);
+    assert_eq!(results[3], (json!(false), json!({ "denied": true })));
+    assert_eq!(results[4], (json!(false), Value::Null));
     assert!(final_text.contains("#7 [open] Existing PR"), "{final_text}");
     assert!(
         final_text.contains("ci: completed (success)"),
@@ -555,6 +584,13 @@ fn github_tools_approve_writes_handle_rate_limits_and_never_leak_token() {
         final_text.contains("retry after 42 seconds"),
         "{final_text}"
     );
+
+    // A client cannot run a tool as a plugin method, which would skip the approval.
+    let m = core.request(
+        "kumikit.github/tool/create_issue_comment",
+        json!({ "owner": "acme", "repo": "demo", "number": 7, "body": "Should not be sent" }),
+    );
+    assert_eq!(m["error"]["data"]["code"], "method_not_found", "{m}");
 
     // Verify requests received by fake-github: auth header present, POST pulls received,
     // denied comment POST never sent.
