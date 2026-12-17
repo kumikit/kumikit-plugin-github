@@ -5,7 +5,8 @@
 
 pub mod api;
 
-use kumikit_tool::{Error, ErrorCode, Plugin, Tool, ToolCall, ToolResult, http, secrets};
+use kumikit_plugin::http;
+use kumikit_tool::{Error, ErrorCode, Plugin, Tool, ToolCall, ToolResult, secrets};
 use serde_json::{Value, json};
 
 struct GitHub;

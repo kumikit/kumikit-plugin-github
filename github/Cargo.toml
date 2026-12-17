@@ -15,5 +15,6 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
+kumikit-plugin.workspace = true
 kumikit-tool.workspace = true
 serde_json.workspace = true

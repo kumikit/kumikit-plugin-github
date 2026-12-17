@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use kumikit_tool::http::{Request, Response};
+use kumikit_plugin::http::{Request, Response};
 use serde_json::{Value, json};
 
 const API_BASE: &str = "https://api.github.com";

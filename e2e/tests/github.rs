@@ -322,7 +322,7 @@ impl Core {
         };
         c.call(
             "core.hello",
-            json!({ "protocol": "0.9", "client": { "name": "kumikit-github-e2e", "version": "0" } }),
+            json!({ "protocol": "0.25", "client": { "name": "kumikit-github-e2e", "version": "0" } }),
         );
         c
     }
