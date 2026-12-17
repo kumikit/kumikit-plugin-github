@@ -103,7 +103,6 @@ name = "kumikit-github"
 version = "0.1.1"
 dependencies = [
  "kumikit-plugin",
- "kumikit-tool",
  "serde_json",
 ]
 
@@ -123,14 +122,6 @@ dependencies = [
  "serde",
  "serde_json",
  "wasip2",
- "wit-bindgen 0.61.1",
-]
-
-[[package]]
-name = "kumikit-tool"
-version = "0.1.1"
-source = "git+https://github.com/kumikit/kumikit?rev=25b2ceee9967fec1e204fde21ba4c4a506380553#25b2ceee9967fec1e204fde21ba4c4a506380553"
-dependencies = [
  "wit-bindgen 0.61.1",
 ]
 
